@@ -1,6 +1,6 @@
 cask "nocaps" do
-  version "1.9.1"
-  sha256 "6af8aef6e5e9a6dd31ed60c1f75c58c79f33b3790bb52f7dab9ba5d5f4a57fce"
+  version "1.9.2"
+  sha256 "7f86101037ea7a601173b695dfbc864e707f48b2c1b0206322efaed0006d4378"
 
   url "https://github.com/phucisstupid/nocaps/releases/download/v#{version}/NoCaps.zip"
   name "NoCaps"
