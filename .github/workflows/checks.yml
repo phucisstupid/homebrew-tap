@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Check cask syntax and update safeguards
         run: |
-          ruby -c Casks/openaway.rb
+          ruby -c Casks/wink.rb
           ruby -c Casks/nocaps.rb
           ruby scripts/test-cask.rb
           ruby scripts/test-release.rb

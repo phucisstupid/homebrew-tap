@@ -14,7 +14,7 @@ events = workflow["on"] || workflow[true]
 abort "Cask updates must support scheduled and manual runs" unless events["schedule"].any? && events.key?("workflow_dispatch")
 abort "Cask updates must retain queued runs" unless workflow.dig("concurrency", "queue") == "max"
 abort "Cask archive verification requires a macOS runner" unless cask_job["runs-on"].to_s.start_with?("macos-")
-abort "Release downloads must target the app repository" unless cask_job.dig("env", "GH_REPO") == "phucisstupid/openaway"
+abort "Release downloads must target the app repository" unless cask_job.dig("env", "GH_REPO") == "phucisstupid/wink"
 abort "Only manual inputs may supply the release tag" unless cask_job.dig("env", "RELEASE_TAG") == '${{ inputs.tag }}'
 abort "Release archive checks require macOS" unless RUBY_PLATFORM.include?("darwin")
 
@@ -24,40 +24,40 @@ def run!(*command)
 end
 
 def archive(directory, version: "9.9.9", arch: "arm64", bad_signature: false)
-  app = File.join(directory, "OpenAway.app")
+  app = File.join(directory, "Wink.app")
   FileUtils.mkdir_p(File.join(app, "Contents/MacOS"))
   plist = File.join(app, "Contents/Info.plist")
   File.write(plist, <<~PLIST)
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
     <plist version="1.0"><dict>
-    <key>CFBundleIdentifier</key><string>test.openaway</string>
-    <key>CFBundleExecutable</key><string>OpenAway</string>
+    <key>CFBundleIdentifier</key><string>test.wink</string>
+    <key>CFBundleExecutable</key><string>Wink</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>#{version}</string>
     </dict></plist>
   PLIST
   source = File.join(directory, "main.c")
   File.write(source, "int main(void) { return 0; }\n")
-  run!("xcrun", "clang", "-arch", arch, source, "-o", File.join(app, "Contents/MacOS/OpenAway"))
+  run!("xcrun", "clang", "-arch", arch, source, "-o", File.join(app, "Contents/MacOS/Wink"))
   run!("codesign", "--force", "--sign", "-", "--timestamp=none", app)
-  File.write(plist, File.read(plist).sub("test.openaway", "test.modified")) if bad_signature
-  zip = File.join(directory, "OpenAway-macos-arm64.zip")
+  File.write(plist, File.read(plist).sub("test.wink", "test.modified")) if bad_signature
+  zip = File.join(directory, "Wink-macos-arm64.zip")
   run!("ditto", "-c", "-k", "--keepParent", app, zip)
   checksum = Digest::SHA256.file(zip).hexdigest
   File.write("#{zip}.sha256", "#{checksum}  #{File.basename(zip)}\n")
   checksum
 end
 
-Dir.mktmpdir("openaway-release-test") do |directory|
+Dir.mktmpdir("wink-release-test") do |directory|
   bin = File.join(directory, "bin")
   FileUtils.mkdir_p(bin)
   gh = File.join(bin, "gh")
   File.write(gh, <<~'MOCK')
     #!/usr/bin/env ruby
     require "fileutils"
-    abort "Unexpected release repository" unless ENV["GH_REPO"] == "phucisstupid/openaway"
-    if ARGV == ["api", "--paginate", "repos/phucisstupid/openaway/releases?per_page=100", "--jq", ".[] | select(.draft == false and .prerelease == false) | .tag_name"]
+    abort "Unexpected release repository" unless ENV["GH_REPO"] == "phucisstupid/wink"
+    if ARGV == ["api", "--paginate", "repos/phucisstupid/wink/releases?per_page=100", "--jq", ".[] | select(.draft == false and .prerelease == false) | .tag_name"]
       puts ENV.fetch("LATEST_TAG")
       exit
     end
@@ -87,7 +87,7 @@ Dir.mktmpdir("openaway-release-test") do |directory|
   resolutions.each do |name, tag, latest, expected, success|
     environment = File.join(directory, "github-env")
     File.write(environment, "")
-    env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/openaway",
+    env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/wink",
             "RELEASE_TAG" => tag, "LATEST_TAG" => latest, "GITHUB_ENV" => environment }
     stdout, stderr, status = Open3.capture3(env, "bash", "-c", resolve)
     value = expected ? "RELEASE_TAG=#{expected}\n" : ""
@@ -103,12 +103,12 @@ Dir.mktmpdir("openaway-release-test") do |directory|
   archive(fixtures["older"], version: "9.9.8")
   archive(fixtures["intel"], arch: "x86_64")
   archive(fixtures["bad-signature"], bad_signature: true)
-  FileUtils.cp(File.join(fixtures["good"], "OpenAway-macos-arm64.zip"), fixtures["zip-only"])
-  FileUtils.cp(File.join(fixtures["good"], "OpenAway-macos-arm64.zip.sha256"), fixtures["sha-only"])
+  FileUtils.cp(File.join(fixtures["good"], "Wink-macos-arm64.zip"), fixtures["zip-only"])
+  FileUtils.cp(File.join(fixtures["good"], "Wink-macos-arm64.zip.sha256"), fixtures["sha-only"])
   FileUtils.cp(Dir.glob(File.join(fixtures["good"], "*.zip*")), fixtures["checksum"])
-  File.write(File.join(fixtures["checksum"], "OpenAway-macos-arm64.zip.sha256"), "#{'0' * 64}  OpenAway-macos-arm64.zip\n")
+  File.write(File.join(fixtures["checksum"], "Wink-macos-arm64.zip.sha256"), "#{'0' * 64}  Wink-macos-arm64.zip\n")
 
-  base = File.read(File.join(ROOT, "Casks/openaway.rb"))
+  base = File.read(File.join(ROOT, "Casks/wink.rb"))
              .sub(/^  version ".*"$/, '  version "9.9.8"')
              .sub(/^  sha256 ".*"$/, "  sha256 \"#{'a' * 64}\"")
   current = base.sub('  version "9.9.8"', '  version "9.9.9"').sub('a' * 64, checksum)
@@ -130,9 +130,9 @@ Dir.mktmpdir("openaway-release-test") do |directory|
     Dir.mktmpdir("case-", directory) do |work|
       FileUtils.mkdir_p([File.join(work, "scripts"), File.join(work, "Casks")])
       FileUtils.cp(File.join(ROOT, "scripts/update-cask.rb"), File.join(work, "scripts"))
-      cask = File.join(work, "Casks/openaway.rb")
+      cask = File.join(work, "Casks/wink.rb")
       File.write(cask, source)
-      env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/openaway", "RELEASE_TAG" => tag,
+      env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/wink", "RELEASE_TAG" => tag,
               "RELEASE_ASSETS" => fixtures.fetch(fixture), "RELEASE_KIND" => kind }
       stdout, stderr, status = Open3.capture3(env, "bash", "-c", sync, chdir: work)
       abort "FAIL: #{name}\n#{stdout}#{stderr}" unless status.success? == success && File.read(cask) == expected
