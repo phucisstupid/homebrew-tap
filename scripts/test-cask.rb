@@ -18,9 +18,20 @@ BASE = [
   "end\n"
 ].join("\n")
 
-def check(name, source, version, sha, expected, success: true)
-  Dir.mktmpdir("wink-cask-test") do |directory|
-    path = File.join(directory, "wink.rb")
+NOCAPS_BASE = [
+  "# Keep this comment and every unrelated setting.",
+  'cask "nocaps" do',
+  '  version "2.2"',
+  "  sha256 \"#{OLD_SHA}\"",
+  '  url "https://github.com/phucisstupid/nocaps/releases/download/v#{version}/NoCaps.zip"',
+  '  depends_on macos: :ventura',
+  '  app "NoCaps.app"',
+  "end\n"
+].join("\n")
+
+def check(name, source, version, sha, expected, filename: "wink.rb", success: true)
+  Dir.mktmpdir("cask-test") do |directory|
+    path = File.join(directory, filename)
     File.write(path, source)
     stdout, stderr, status = Open3.capture3(RbConfig.ruby, UPDATER, version, sha, path)
     unless status.success? == success && File.read(path) == expected
@@ -58,9 +69,32 @@ check("migrate same-version release", BASE, "1.9.9", NEW_SHA, arm64.sub(OLD_SHA,
   check(name, source, version, sha, source, success: false)
 end
 
+nocaps_updated = NOCAPS_BASE.sub('  version "2.2"', '  version "2.3"').sub(OLD_SHA, NEW_SHA)
+nocaps_patch = NOCAPS_BASE.sub('  version "2.2"', '  version "2.2.1"').sub(OLD_SHA, NEW_SHA)
+check("nocaps update two-part version", NOCAPS_BASE, "2.3", NEW_SHA, nocaps_updated, filename: "nocaps.rb")
+check("nocaps update three-part patch version", NOCAPS_BASE, "2.2.1", NEW_SHA, nocaps_patch, filename: "nocaps.rb")
+check("nocaps upgrade from three-part to two-part", nocaps_patch, "2.3", OLD_SHA,
+      nocaps_updated.sub(NEW_SHA, OLD_SHA), filename: "nocaps.rb")
+check("nocaps idempotent repeat", nocaps_updated, "2.3", NEW_SHA, nocaps_updated, filename: "nocaps.rb")
+check("nocaps skip downgrade", nocaps_updated, "2.2.1", OLD_SHA, nocaps_updated, filename: "nocaps.rb")
+check("nocaps repair same-version checksum", NOCAPS_BASE, "2.2", NEW_SHA,
+      NOCAPS_BASE.sub(OLD_SHA, NEW_SHA), filename: "nocaps.rb")
+
+[
+  ["nocaps invalid version", NOCAPS_BASE, "2.3-beta", NEW_SHA],
+  ["nocaps single-number version", NOCAPS_BASE, "2", NEW_SHA],
+  ["nocaps unexpected arch constraint", NOCAPS_BASE.sub("  depends_on macos:", "  depends_on arch: :arm64\n  depends_on macos:"), "2.3", NEW_SHA],
+  ["nocaps unsupported archive", NOCAPS_BASE.sub("NoCaps.zip", "Other.zip"), "2.3", NEW_SHA],
+  ["nocaps missing macOS requirement", NOCAPS_BASE.sub('  depends_on macos: :ventura', ""), "2.3", NEW_SHA],
+  ["unsupported cask name", NOCAPS_BASE.sub('cask "nocaps" do', 'cask "other" do'), "2.3", NEW_SHA]
+].each do |name, source, version, sha|
+  check(name, source, version, sha, source, filename: "nocaps.rb", success: false)
+end
+
 root = File.expand_path("..", __dir__)
 renames = JSON.parse(File.read(File.join(root, "cask_renames.json")))
 abort "Expected openaway -> wink rename entry" unless renames["openaway"] == "wink"
 abort "Expected Casks/wink.rb to exist and Casks/openaway.rb to be removed" unless File.file?(File.join(root, "Casks/wink.rb")) && !File.exist?(File.join(root, "Casks/openaway.rb"))
+abort "Expected Casks/nocaps.rb to exist" unless File.file?(File.join(root, "Casks/nocaps.rb"))
 
-puts "PASS: 20 cask updater checks and cask rename migration."
+puts "PASS: 32 cask updater checks and cask rename migration."

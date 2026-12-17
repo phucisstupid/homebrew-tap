@@ -4,19 +4,21 @@ Keep cask versions, release asset URLs, and SHA256 values consistent with the
 published upstream assets. Never use a local build's checksum. Preserve the MIT
 license and keep changes limited to packaging and installation.
 
-Wink updates hourly through the **Update Wink cask** workflow. It downloads
-the published stable arm64 ZIP and checksum, then verifies the checksum, bundle
-version, signature, and exact architecture before updating the cask. Older
-versions and unchanged files are skipped. Updates use a normal push, so concurrent
-branch changes fail visibly rather than being overwritten.
+Wink and NoCaps update hourly through the **Update Wink cask** and **Update
+NoCaps cask** workflows. Each downloads the published stable ZIP and checksum,
+then verifies the checksum, bundle version (and bundle identifier for NoCaps),
+signature, and exact architecture (arm64 for Wink; universal arm64 + x86_64 for
+NoCaps) before updating its cask. Older versions and unchanged files are
+skipped. Updates use a normal push, so concurrent branch changes fail visibly
+rather than being overwritten.
 
-To recover an update or sync immediately, manually run that workflow, optionally
-with an existing Wink version tag. This does not rebuild or replace the release.
-GitHub can disable scheduled workflows in public repositories after 60 days
-without repository activity; re-enable the workflow and run it manually if needed.
+To recover an update or sync immediately, manually run the relevant workflow,
+optionally with an existing release tag. This does not rebuild or replace the
+release. GitHub can disable scheduled workflows in public repositories after 60
+days without repository activity; re-enable the workflows and run them manually
+if needed.
 
-After a NoCaps release is published, download its `NoCaps.zip`, verify its published
-SHA256, and update `Casks/nocaps.rb` here. Keep the universal archive URL.
+Keep the universal archive URL for `Casks/nocaps.rb`.
 
 Run on macOS before publishing cask or updater changes:
 
