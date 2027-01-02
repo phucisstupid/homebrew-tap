@@ -92,9 +92,18 @@ check("nocaps repair same-version checksum", NOCAPS_BASE, "2.2", NEW_SHA,
 end
 
 root = File.expand_path("..", __dir__)
+veil = File.read(File.join(root, "Casks/veil.rb"))
+           .sub(/^  version ".*"$/, '  version "1.8"')
+           .sub(/^  sha256 ".*"$/, "  sha256 \"#{OLD_SHA}\"")
+updated_veil = veil.sub('  version "1.8"', '  version "1.8.1"').sub(OLD_SHA, NEW_SHA)
+check("veil patch update", veil, "1.8.1", NEW_SHA, updated_veil, filename: "veil.rb")
+check("veil skip downgrade", updated_veil, "1.8", OLD_SHA, updated_veil, filename: "veil.rb")
+wrong_url = veil.sub("Veil.zip", "NoCaps.zip")
+check("veil wrong archive", wrong_url, "1.9", NEW_SHA, wrong_url, filename: "veil.rb", success: false)
+
 renames = JSON.parse(File.read(File.join(root, "cask_renames.json")))
 abort "Expected openaway -> wink rename entry" unless renames["openaway"] == "wink"
 abort "Expected Casks/wink.rb to exist and Casks/openaway.rb to be removed" unless File.file?(File.join(root, "Casks/wink.rb")) && !File.exist?(File.join(root, "Casks/openaway.rb"))
 abort "Expected Casks/nocaps.rb to exist" unless File.file?(File.join(root, "Casks/nocaps.rb"))
 
-puts "PASS: 32 cask updater checks and cask rename migration."
+puts "PASS: 35 cask updater checks and cask rename migration."

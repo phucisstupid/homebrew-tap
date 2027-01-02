@@ -17,4 +17,10 @@ The app repositories include migration entries for existing installations.
 Run `brew update`; if Homebrew requests trust for the new cask, use its
 fully qualified install command above.
 
+## Veil releases
+
+[Update Veil cask](https://github.com/phucisstupid/homebrew-tap/actions/workflows/update-veil-cask.yml) checks hourly for the highest stable Veil release. Publish a tag like `v1.9` or `v1.9.1` with the universal `Veil.zip` and `Veil.zip.sha256` assets. Generate the checksum from the directory containing the final ZIP with `shasum -a 256 Veil.zip > Veil.zip.sha256`.
+
+For an immediate check, select **Run workflow** and leave the tag blank. The workflow verifies the download, signature, architectures, bundle ID and version before updating the tap. To upgrade an installed copy, run `brew update` followed by `brew upgrade --cask phucisstupid/tap/veil`.
+
 See [AGENTS.md](AGENTS.md) for cask maintenance and verification.

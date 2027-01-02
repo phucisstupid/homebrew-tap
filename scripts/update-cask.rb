@@ -18,6 +18,10 @@ when "nocaps"
   version_regex = /\d+\.\d+(?:\.\d+)?/
   url_pattern = /^  url "https:\/\/github\.com\/phucisstupid\/nocaps\/releases\/download\/v#\{version\}\/NoCaps\.zip"$/
   label = "NoCaps"
+when "veil"
+  version_regex = /\d+\.\d+(?:\.\d+)?/
+  url_pattern = /^  url "https:\/\/github\.com\/phucisstupid\/veil\/releases\/download\/v#\{version\}\/Veil\.zip"$/
+  label = "Veil"
 else
   abort "Unsupported cask: #{cask_name}"
 end

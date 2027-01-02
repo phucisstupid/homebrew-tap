@@ -93,7 +93,6 @@ def write_mock_gh(bin_dir, expected_repo)
 end
 
 wink_resolve, wink_sync = load_workflow("update-cask.yml", "phucisstupid/wink")
-nocaps_resolve, nocaps_sync = load_workflow("update-nocaps-cask.yml", "phucisstupid/nocaps")
 
 total_resolutions = 0
 total_cases = 0
@@ -168,78 +167,81 @@ Dir.mktmpdir("wink-release-test") do |directory|
   total_cases += cases.length
 end
 
-Dir.mktmpdir("nocaps-release-test") do |directory|
-  bin = File.join(directory, "bin")
-  FileUtils.mkdir_p(bin)
-  write_mock_gh(bin, "phucisstupid/nocaps")
+[["nocaps", "NoCaps", "app.nocaps.NoCaps"], ["veil", "Veil", "local.veil.Veil"]].each do |slug, app_name, bundle_id|
+  resolve, sync = load_workflow("update-#{slug}-cask.yml", "phucisstupid/#{slug}")
+  Dir.mktmpdir("#{slug}-release-test") do |directory|
+    bin = File.join(directory, "bin")
+    FileUtils.mkdir_p(bin)
+    write_mock_gh(bin, "phucisstupid/#{slug}")
 
-  resolutions = [
-    ["nocaps scheduled highest stable version", "", "v2.2\nv2.1.1\nv2.3\nv3.0-beta", "v2.3", true],
-    ["nocaps scheduled three-part patch higher than two-part", "", "v2.2\nv2.2.1\nv2.1", "v2.2.1", true],
-    ["nocaps manual two-part tag", "v2.3", "v2.2", "v2.3", true],
-    ["nocaps manual three-part tag", "v2.2.1", "v2.2", "v2.2.1", true],
-    ["nocaps invalid manual tag", "main", "v2.3", nil, false],
-    ["nocaps invalid latest tag", "", "v2.3-beta", nil, false]
-  ]
-  resolutions.each do |name, tag, latest, expected, success|
-    environment = File.join(directory, "github-env")
-    File.write(environment, "")
-    env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/nocaps",
-            "RELEASE_TAG" => tag, "LATEST_TAG" => latest, "GITHUB_ENV" => environment }
-    stdout, stderr, status = Open3.capture3(env, "bash", "-c", nocaps_resolve)
-    value = expected ? "RELEASE_TAG=#{expected}\n" : ""
-    abort "FAIL: #{name}\n#{stdout}#{stderr}" unless status.success? == success && File.read(environment) == value
-  end
-  total_resolutions += resolutions.length
-
-  fixtures = %w[good older arm64-only wrong-id bad-signature missing zip-only sha-only checksum].to_h do |name|
-    path = File.join(directory, name)
-    FileUtils.mkdir_p(path)
-    [name, path]
-  end
-  common = { app_name: "NoCaps", executable: "NoCaps", bundle_id: "app.nocaps.NoCaps", zip_name: "NoCaps.zip" }
-  checksum = archive(fixtures["good"], **common, version: "2.3", archs: %w[arm64 x86_64])
-  archive(fixtures["older"], **common, version: "2.2", archs: %w[arm64 x86_64])
-  archive(fixtures["arm64-only"], **common, version: "2.3", archs: ["arm64"])
-  archive(fixtures["wrong-id"], **common, bundle_id: "com.example.Wrong", version: "2.3", archs: %w[arm64 x86_64])
-  archive(fixtures["bad-signature"], **common, version: "2.3", archs: %w[arm64 x86_64], bad_signature: true)
-  FileUtils.cp(File.join(fixtures["good"], "NoCaps.zip"), fixtures["zip-only"])
-  FileUtils.cp(File.join(fixtures["good"], "NoCaps.zip.sha256"), fixtures["sha-only"])
-  FileUtils.cp(Dir.glob(File.join(fixtures["good"], "*.zip*")), fixtures["checksum"])
-  File.write(File.join(fixtures["checksum"], "NoCaps.zip.sha256"), "#{'0' * 64}  NoCaps.zip\n")
-
-  base = File.read(File.join(ROOT, "Casks/nocaps.rb"))
-             .sub(/^  version ".*"$/, '  version "2.2"')
-             .sub(/^  sha256 ".*"$/, "  sha256 \"#{'a' * 64}\"")
-  current = base.sub('  version "2.2"', '  version "2.3"').sub('a' * 64, checksum)
-  cases = [
-    ["nocaps publish sync", "good", "v2.3", base, current, true, "stable"],
-    ["nocaps idempotent retry", "good", "v2.3", current, current, true, "stable"],
-    ["nocaps older release", "older", "v2.2", current, current, true, "stable"],
-    ["nocaps draft release", "missing", "v2.3", base, base, true, "draft"],
-    ["nocaps prerelease", "missing", "v2.3", base, base, true, "prerelease"],
-    ["nocaps missing assets", "missing", "v2.3", base, base, false, "stable"],
-    ["nocaps missing checksum", "zip-only", "v2.3", base, base, false, "stable"],
-    ["nocaps missing ZIP", "sha-only", "v2.3", base, base, false, "stable"],
-    ["nocaps wrong checksum", "checksum", "v2.3", base, base, false, "stable"],
-    ["nocaps wrong app version", "older", "v2.3", base, base, false, "stable"],
-    ["nocaps non-universal architecture", "arm64-only", "v2.3", base, base, false, "stable"],
-    ["nocaps wrong bundle identifier", "wrong-id", "v2.3", base, base, false, "stable"],
-    ["nocaps bad signature", "bad-signature", "v2.3", base, base, false, "stable"]
-  ]
-  cases.each do |name, fixture, tag, source, expected, success, kind|
-    Dir.mktmpdir("case-", directory) do |work|
-      FileUtils.mkdir_p([File.join(work, "scripts"), File.join(work, "Casks")])
-      FileUtils.cp(File.join(ROOT, "scripts/update-cask.rb"), File.join(work, "scripts"))
-      cask = File.join(work, "Casks/nocaps.rb")
-      File.write(cask, source)
-      env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/nocaps", "RELEASE_TAG" => tag,
-              "RELEASE_ASSETS" => fixtures.fetch(fixture), "RELEASE_KIND" => kind }
-      stdout, stderr, status = Open3.capture3(env, "bash", "-c", nocaps_sync, chdir: work)
-      abort "FAIL: #{name}\n#{stdout}#{stderr}" unless status.success? == success && File.read(cask) == expected
+    resolutions = [
+      ["#{slug} scheduled highest stable version", "", "v2.2\nv2.1.1\nv2.3\nv3.0-beta", "v2.3", true],
+      ["#{slug} scheduled three-part patch higher than two-part", "", "v2.2\nv2.2.1\nv2.1", "v2.2.1", true],
+      ["#{slug} manual two-part tag", "v2.3", "v2.2", "v2.3", true],
+      ["#{slug} manual three-part tag", "v2.2.1", "v2.2", "v2.2.1", true],
+      ["#{slug} invalid manual tag", "main", "v2.3", nil, false],
+      ["#{slug} invalid latest tag", "", "v2.3-beta", nil, false]
+    ]
+    resolutions.each do |name, tag, latest, expected, success|
+      environment = File.join(directory, "github-env")
+      File.write(environment, "")
+      env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/#{slug}",
+              "RELEASE_TAG" => tag, "LATEST_TAG" => latest, "GITHUB_ENV" => environment }
+      stdout, stderr, status = Open3.capture3(env, "bash", "-c", resolve)
+      value = expected ? "RELEASE_TAG=#{expected}\n" : ""
+      abort "FAIL: #{name}\n#{stdout}#{stderr}" unless status.success? == success && File.read(environment) == value
     end
+    total_resolutions += resolutions.length
+
+    fixtures = %w[good older arm64-only wrong-id bad-signature missing zip-only sha-only checksum].to_h do |name|
+      path = File.join(directory, name)
+      FileUtils.mkdir_p(path)
+      [name, path]
+    end
+    common = { app_name: app_name, executable: app_name, bundle_id: bundle_id, zip_name: "#{app_name}.zip" }
+    checksum = archive(fixtures["good"], **common, version: "2.3", archs: %w[arm64 x86_64])
+    archive(fixtures["older"], **common, version: "2.2", archs: %w[arm64 x86_64])
+    archive(fixtures["arm64-only"], **common, version: "2.3", archs: ["arm64"])
+    archive(fixtures["wrong-id"], **common, bundle_id: "com.example.Wrong", version: "2.3", archs: %w[arm64 x86_64])
+    archive(fixtures["bad-signature"], **common, version: "2.3", archs: %w[arm64 x86_64], bad_signature: true)
+    FileUtils.cp(File.join(fixtures["good"], "#{app_name}.zip"), fixtures["zip-only"])
+    FileUtils.cp(File.join(fixtures["good"], "#{app_name}.zip.sha256"), fixtures["sha-only"])
+    FileUtils.cp(Dir.glob(File.join(fixtures["good"], "*.zip*")), fixtures["checksum"])
+    File.write(File.join(fixtures["checksum"], "#{app_name}.zip.sha256"), "#{'0' * 64}  #{app_name}.zip\n")
+
+    base = File.read(File.join(ROOT, "Casks/#{slug}.rb"))
+               .sub(/^  version ".*"$/, '  version "2.2"')
+               .sub(/^  sha256 ".*"$/, "  sha256 \"#{'a' * 64}\"")
+    current = base.sub('  version "2.2"', '  version "2.3"').sub('a' * 64, checksum)
+    cases = [
+      ["#{slug} publish sync", "good", "v2.3", base, current, true, "stable"],
+      ["#{slug} idempotent retry", "good", "v2.3", current, current, true, "stable"],
+      ["#{slug} older release", "older", "v2.2", current, current, true, "stable"],
+      ["#{slug} draft release", "missing", "v2.3", base, base, true, "draft"],
+      ["#{slug} prerelease", "missing", "v2.3", base, base, true, "prerelease"],
+      ["#{slug} missing assets", "missing", "v2.3", base, base, false, "stable"],
+      ["#{slug} missing checksum", "zip-only", "v2.3", base, base, false, "stable"],
+      ["#{slug} missing ZIP", "sha-only", "v2.3", base, base, false, "stable"],
+      ["#{slug} wrong checksum", "checksum", "v2.3", base, base, false, "stable"],
+      ["#{slug} wrong app version", "older", "v2.3", base, base, false, "stable"],
+      ["#{slug} non-universal architecture", "arm64-only", "v2.3", base, base, false, "stable"],
+      ["#{slug} wrong bundle identifier", "wrong-id", "v2.3", base, base, false, "stable"],
+      ["#{slug} bad signature", "bad-signature", "v2.3", base, base, false, "stable"]
+    ]
+    cases.each do |name, fixture, tag, source, expected, success, kind|
+      Dir.mktmpdir("case-", directory) do |work|
+        FileUtils.mkdir_p([File.join(work, "scripts"), File.join(work, "Casks")])
+        FileUtils.cp(File.join(ROOT, "scripts/update-cask.rb"), File.join(work, "scripts"))
+        cask = File.join(work, "Casks/#{slug}.rb")
+        File.write(cask, source)
+        env = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "GH_REPO" => "phucisstupid/#{slug}", "RELEASE_TAG" => tag,
+                "RELEASE_ASSETS" => fixtures.fetch(fixture), "RELEASE_KIND" => kind }
+        stdout, stderr, status = Open3.capture3(env, "bash", "-c", sync, chdir: work)
+        abort "FAIL: #{name}\n#{stdout}#{stderr}" unless status.success? == success && File.read(cask) == expected
+      end
+    end
+    total_cases += cases.length
   end
-  total_cases += cases.length
 end
 
 puts "PASS: #{total_cases} release sync checks, #{total_resolutions} tag resolution checks, and workflow guards."
