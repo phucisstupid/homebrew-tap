@@ -1,6 +1,6 @@
 cask "wink" do
-  version "1.1.3"
-  sha256 "b4aa7623d0bd903c34aa99dec12c6a48f46934d13d101d6f8661ed9f60276fe8"
+  version "1.1.4"
+  sha256 "486241d42046704dba987a12f6503c4ff50d51c880974fa1920389f7dd5da22c"
 
   url "https://github.com/phucisstupid/wink/releases/download/v#{version}/Wink-macos-arm64.zip"
   name "Wink"
